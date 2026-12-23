@@ -51,7 +51,7 @@ type Client struct {
 // NewClient logs each request to trace (never form data or cookie values) unless it is nil.
 func NewClient(base string, trace io.Writer) *Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.TLSClientConfig = tlsConfig()
+	tr.TLSClientConfig = tlsConfig(nil)
 	var rt http.RoundTripper = tr
 	if trace != nil {
 		rt = tracer{tr, trace}
@@ -64,7 +64,8 @@ func NewClient(base string, trace io.Writer) *Client {
 	}
 }
 
-func tlsConfig() *tls.Config {
+// tlsConfig trusts the given root certificates, or the system's if nil.
+func tlsConfig(roots *x509.CertPool) *tls.Config {
 	return &tls.Config{
 		MinVersion: tls.VersionTLS12,
 		// The portal only negotiates RSA key exchange, which Go disables by default.
@@ -91,6 +92,7 @@ func tlsConfig() *tls.Config {
 			_, err := cs.PeerCertificates[0].Verify(x509.VerifyOptions{
 				DNSName:       cs.ServerName,
 				Intermediates: pool,
+				Roots:         roots,
 			})
 			return err
 		},

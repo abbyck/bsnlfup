@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -25,26 +27,24 @@ func (r Record) get(name string) string {
 
 // MarshalJSON writes an object with snake_case keys, keeping the page order.
 func (r Record) MarshalJSON() ([]byte, error) {
-	var b strings.Builder
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // left to the caller's encoder
 	b.WriteByte('{')
 	for i, f := range r {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		k, err := json.Marshal(strings.ToLower(strings.ReplaceAll(f.Name, " ", "_")))
-		if err != nil {
+		if err := enc.Encode(strings.ToLower(strings.ReplaceAll(f.Name, " ", "_"))); err != nil {
 			return nil, err
 		}
-		v, err := json.Marshal(f.Value)
-		if err != nil {
-			return nil, err
-		}
-		b.Write(k)
 		b.WriteByte(':')
-		b.Write(v)
+		if err := enc.Encode(f.Value); err != nil {
+			return nil, err
+		}
 	}
 	b.WriteByte('}')
-	return []byte(b.String()), nil
+	return b.Bytes(), nil
 }
 
 // Records turns the page's tables into named rows. Columns without a name
@@ -90,7 +90,7 @@ func gigabytes(s string) (float64, bool) {
 	for unit, factor := range map[string]float64{"MB": 1.0 / 1024, "GB": 1, "TB": 1024} {
 		if n, ok := strings.CutSuffix(s, unit); ok {
 			v, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
-			return v * factor, err == nil && v >= 0
+			return v * factor, err == nil && v >= 0 && !math.IsInf(v, 0)
 		}
 	}
 	return 0, false
