@@ -144,6 +144,47 @@ func (u *Usage) Print(w io.Writer) {
 	}
 }
 
+// outline lists a page's title, links, forms and script URLs for troubleshooting.
+// It leaves out field values, query strings and body text, which may be personal.
+func outline(page []byte) string {
+	doc, err := html.Parse(bytes.NewReader(page))
+	if err != nil {
+		return ""
+	}
+	path := func(s string) string {
+		if i := strings.IndexAny(s, "?#"); i >= 0 {
+			return s[:i] + "..."
+		}
+		return s
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "page after login (%d bytes):", len(page))
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		switch n.Data {
+		case "title":
+			fmt.Fprintf(&b, "\n  title %q", clean(text(n)))
+		case "a":
+			fmt.Fprintf(&b, "\n  link %s", path(attr(n, "href")))
+		case "form":
+			fmt.Fprintf(&b, "\n  form %s %s", strings.ToUpper(attr(n, "method")), path(attr(n, "action")))
+		case "input", "select", "button":
+			fmt.Fprintf(&b, "\n    %s type=%s name=%s", n.Data, attr(n, "type"), attr(n, "name"))
+		case "script", "iframe":
+			if src := attr(n, "src"); src != "" {
+				fmt.Fprintf(&b, "\n  %s %s", n.Data, path(src))
+			}
+		case "meta":
+			if strings.EqualFold(attr(n, "http-equiv"), "refresh") {
+				fmt.Fprintf(&b, "\n  refresh %s", path(attr(n, "content")))
+			}
+		}
+	}
+	return b.String()
+}
+
 func isLoginPage(page []byte) bool {
 	return bytes.Contains(page, []byte(`name="login-username"`))
 }

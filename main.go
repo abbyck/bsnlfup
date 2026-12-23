@@ -23,10 +23,16 @@ func main() {
 
 func run() error {
 	asJSON := flag.Bool("json", false, "print JSON instead of text")
-	save := flag.String("save", "", "also save the raw usage page to this file (contains account data)")
+	save := flag.String("save", "", "save the raw page to this file, or the page after login if that fails (contains account data)")
 	file := flag.String("file", "", "parse a saved page instead of logging in")
 	base := flag.String("url", "https://fuptopup.bsnl.co.in", "portal base URL")
+	name := flag.String("page", "usage", "page to read: usage, home or history")
+	verbose := flag.Bool("v", false, "show each request and its status on stderr")
 	flag.Parse()
+	target, ok := Pages[*name]
+	if !ok {
+		return fmt.Errorf("unknown page %q: use usage, home or history", *name)
+	}
 
 	var page []byte
 	var err error
@@ -37,11 +43,18 @@ func run() error {
 		if user, pass, err = credentials(); err != nil {
 			return err
 		}
-		var c *Client
-		if c, err = NewClient(*base); err != nil {
-			return err
+		var trace io.Writer
+		if *verbose {
+			trace = os.Stderr
 		}
-		page, err = c.Usage(user, pass)
+		c := NewClient(*base, trace)
+		page, err = c.Fetch(user, pass, target)
+		if err != nil && *save != "" && c.Landing != nil {
+			if werr := os.WriteFile(*save, c.Landing, 0o600); werr != nil {
+				return errors.Join(err, werr)
+			}
+			fmt.Fprintln(os.Stderr, "saved the page shown after login to", *save)
+		}
 	}
 	if err != nil {
 		return err

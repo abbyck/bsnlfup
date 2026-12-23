@@ -7,6 +7,8 @@ go build
 ./bsnl-usage                  # asks for user name and password
 ./bsnl-usage -json            # JSON output
 ./bsnl-usage -save page.html  # keep the raw page, for fixing the parser
+./bsnl-usage -page history    # other pages: home, history
+./bsnl-usage -v              # show each request, for troubleshooting
 ./bsnl-usage -file page.html  # parse a saved page, no login
 ```
 
