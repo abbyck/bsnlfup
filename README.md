@@ -1,18 +1,21 @@
-# bsnl-usage
+# bsnlfup
 
 Logs in to <https://fuptopup.bsnl.co.in/usage/> and prints your usage.
 
 ```sh
 go build
-./bsnl-usage                  # asks for user name and password
-./bsnl-usage -json            # JSON output
-./bsnl-usage -save page.html  # keep the raw page, for fixing the parser
-./bsnl-usage -page history    # other pages: home, history
-./bsnl-usage -v              # show each request, for troubleshooting
-./bsnl-usage -file page.html  # parse a saved page, no login
+./bsnlfup                  # asks for your login the first time, then reuses it
+./bsnlfup logout           # forget the saved login
+./bsnlfup -json            # JSON output
+./bsnlfup -save page.html  # keep the raw page, for fixing the parser
+./bsnlfup -page history    # other pages: home, history
+./bsnlfup -v              # show each request, for troubleshooting
+./bsnlfup -file page.html  # parse a saved page, no login
 ```
 
-For scripts, set `BSNL_USER` and `BSNL_PASS`. Saved pages contain account data; `*.html` is git-ignored.
+Your login is saved in the desktop keyring (GNOME Keyring or KWallet) once BSNL accepts it, and is never written to a plain file. Without a keyring nothing is saved. `BSNL_USER` and `BSNL_PASS`, when both are set, are used instead and are not saved.
+
+Saved pages contain account data; `*.html` is git-ignored.
 
 Output:
 

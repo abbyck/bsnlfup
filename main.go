@@ -1,8 +1,7 @@
-// Command bsnl-usage logs in to BSNL's FUP portal and prints the usage page as text or JSON.
+// Command bsnlfup logs in to BSNL's FUP portal and prints the usage page as text or JSON.
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,13 +9,11 @@ import (
 	"io"
 	"os"
 	"strings"
-
-	"golang.org/x/term"
 )
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "bsnl-usage:", err)
+		fmt.Fprintln(os.Stderr, "bsnlfup:", err)
 		os.Exit(1)
 	}
 }
@@ -29,7 +26,28 @@ func run() error {
 	base := flag.String("url", "https://fuptopup.bsnl.co.in", "portal base URL")
 	name := flag.String("page", "usage", "page to read: usage, home or history")
 	verbose := flag.Bool("v", false, "show each request and its status on stderr")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: bsnlfup [flags]          show usage, asking to log in the first time\n       bsnlfup [flags] logout   forget the saved login\n\nflags:")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
+	*base = strings.TrimRight(*base, "/")
+	switch {
+	case flag.NArg() == 0:
+	case flag.NArg() == 1 && flag.Arg(0) == "logout":
+		found, err := logout(*base)
+		if err != nil {
+			return fmt.Errorf("can't remove the saved login: %w", err)
+		}
+		if found {
+			fmt.Println("Logged out. The saved login was removed.")
+		} else {
+			fmt.Println("There was no saved login.")
+		}
+		return nil
+	default:
+		return fmt.Errorf("unknown arguments %q; the only command is logout", flag.Args())
+	}
 	target, ok := Pages[*name]
 	if !ok {
 		return fmt.Errorf("unknown page %q: use usage, home or history", *name)
@@ -40,8 +58,8 @@ func run() error {
 	if *file != "" {
 		page, err = os.ReadFile(*file)
 	} else {
-		var user, pass string
-		if user, pass, err = credentials(); err != nil {
+		var login Login
+		if login, err = findLogin(*base); err != nil {
 			return err
 		}
 		var trace io.Writer
@@ -49,7 +67,17 @@ func run() error {
 			trace = os.Stderr
 		}
 		c := NewClient(*base, trace)
-		page, err = c.Fetch(user, pass, target)
+		page, err = c.Fetch(login.User, login.Pass, target)
+		if c.LoggedIn && login.source == fromPrompt {
+			if serr := saveLogin(*base, login); serr != nil {
+				fmt.Fprintln(os.Stderr, "bsnlfup: login not saved, no working keyring:", serr)
+			} else {
+				fmt.Fprintln(os.Stderr, "Login saved in your keyring. To remove it: bsnlfup logout")
+			}
+		}
+		if errors.Is(err, errLogin) && login.source == fromKeyring {
+			err = fmt.Errorf("%w\nThis was your saved login. If your password changed, run: bsnlfup logout", err)
+		}
 		if err != nil && *save != "" && c.Landing != nil {
 			if werr := os.WriteFile(*save, c.Landing, 0o600); werr != nil {
 				return errors.Join(err, werr)
@@ -85,35 +113,4 @@ func run() error {
 		return enc.Encode(records)
 	}
 	return PrintRecords(os.Stdout, records)
-}
-
-// credentials reads BSNL_USER and BSNL_PASS, prompting for whichever is unset.
-// The portal does not require a password, so an empty one is allowed.
-func credentials() (user, pass string, err error) {
-	user = os.Getenv("BSNL_USER")
-	pass, havePass := os.LookupEnv("BSNL_PASS")
-	fd := int(os.Stdin.Fd())
-	if (user == "" || !havePass) && !term.IsTerminal(fd) {
-		return "", "", errors.New("set BSNL_USER and BSNL_PASS, or run in a terminal")
-	}
-	if user == "" {
-		fmt.Fprint(os.Stderr, "User name: ")
-		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-		if err != nil && err != io.EOF {
-			return "", "", err
-		}
-		if user = strings.TrimSpace(line); user == "" {
-			return "", "", errors.New("user name is required")
-		}
-	}
-	if !havePass {
-		fmt.Fprint(os.Stderr, "Password: ")
-		b, err := term.ReadPassword(fd)
-		fmt.Fprintln(os.Stderr)
-		if err != nil {
-			return "", "", err
-		}
-		pass = string(b)
-	}
-	return user, pass, nil
 }

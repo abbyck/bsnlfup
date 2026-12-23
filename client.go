@@ -35,6 +35,8 @@ var Pages = map[string]string{
 	"history": "/fup_history/",
 }
 
+var errLogin = errors.New("login failed")
+
 type Client struct {
 	http *http.Client
 	base string
@@ -42,6 +44,8 @@ type Client struct {
 
 	// Landing is the page the portal returned after the login form was sent.
 	Landing []byte
+	// LoggedIn is set once the portal accepts the login.
+	LoggedIn bool
 }
 
 // NewClient logs each request to trace (never form data or cookie values) unless it is nil.
@@ -136,10 +140,11 @@ func (c *Client) Fetch(user, pass, target string) ([]byte, error) {
 	}
 	if isLoginPage(landing) {
 		if msg := loginMessage(landing); msg != "" {
-			return nil, fmt.Errorf("login failed: %s", msg)
+			return nil, fmt.Errorf("%w: %s", errLogin, msg)
 		}
-		return nil, errors.New("login failed: check the user name and password")
+		return nil, fmt.Errorf("%w: check the user name and password", errLogin)
 	}
+	c.LoggedIn = true
 	if path == target {
 		return landing, nil
 	}
@@ -174,7 +179,7 @@ func (c *Client) do(method, path string, form url.Values) ([]byte, string, error
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	req.Header.Set("Referer", c.base+c.at) // Django's CSRF check needs it over HTTPS
-	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) bsnl-usage/1.0")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) bsnlfup/1.0")
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
 	req.Header.Set("Accept-Language", "en-IN,en;q=0.9")
 	resp, err := c.http.Do(req)
