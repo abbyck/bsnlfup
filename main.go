@@ -1,0 +1,98 @@
+// Command bsnl-usage logs in to BSNL's FUP portal and prints the usage page as text or JSON.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"golang.org/x/term"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "bsnl-usage:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	asJSON := flag.Bool("json", false, "print JSON instead of text")
+	save := flag.String("save", "", "also save the raw usage page to this file (contains account data)")
+	file := flag.String("file", "", "parse a saved page instead of logging in")
+	base := flag.String("url", "https://fuptopup.bsnl.co.in", "portal base URL")
+	flag.Parse()
+
+	var page []byte
+	var err error
+	if *file != "" {
+		page, err = os.ReadFile(*file)
+	} else {
+		var user, pass string
+		if user, pass, err = credentials(); err != nil {
+			return err
+		}
+		var c *Client
+		if c, err = NewClient(*base); err != nil {
+			return err
+		}
+		page, err = c.Usage(user, pass)
+	}
+	if err != nil {
+		return err
+	}
+	if *save != "" {
+		if err := os.WriteFile(*save, page, 0o600); err != nil {
+			return err
+		}
+	}
+
+	u, err := ParseUsage(page)
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		enc.SetEscapeHTML(false)
+		return enc.Encode(u)
+	}
+	u.Print(os.Stdout)
+	return nil
+}
+
+// credentials reads BSNL_USER and BSNL_PASS, prompting for whichever is unset.
+// The portal does not require a password, so an empty one is allowed.
+func credentials() (user, pass string, err error) {
+	user = os.Getenv("BSNL_USER")
+	pass, havePass := os.LookupEnv("BSNL_PASS")
+	fd := int(os.Stdin.Fd())
+	if (user == "" || !havePass) && !term.IsTerminal(fd) {
+		return "", "", errors.New("set BSNL_USER and BSNL_PASS, or run in a terminal")
+	}
+	if user == "" {
+		fmt.Fprint(os.Stderr, "User name: ")
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && err != io.EOF {
+			return "", "", err
+		}
+		if user = strings.TrimSpace(line); user == "" {
+			return "", "", errors.New("user name is required")
+		}
+	}
+	if !havePass {
+		fmt.Fprint(os.Stderr, "Password: ")
+		b, err := term.ReadPassword(fd)
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return "", "", err
+		}
+		pass = string(b)
+	}
+	return user, pass, nil
+}
