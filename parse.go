@@ -11,15 +11,15 @@ import (
 )
 
 type Table struct {
-	Headers []string   `json:"headers,omitempty"`
-	Rows    [][]string `json:"rows"`
+	Headers []string
+	Rows    [][]string
 }
 
 // Usage holds everything visible on the page: tables, and the text outside them.
 type Usage struct {
-	Title  string   `json:"title"`
-	Text   []string `json:"text"`
-	Tables []Table  `json:"tables"`
+	Title  string
+	Text   []string
+	Tables []Table
 }
 
 func ParseUsage(page []byte) (*Usage, error) {

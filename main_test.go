@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -199,5 +200,45 @@ func TestSendsUnparsableCookiesBack(t *testing.T) {
 	}
 	if strings.Contains(trace.String(), "054") {
 		t.Fatalf("trace shows a cookie value: %s", trace.String())
+	}
+}
+
+func TestRecords(t *testing.T) {
+	const row = `<tr><td>1</td><td>Plan-200</td><td>Base</td><td>5000 GB</td><td>1307 GB</td></tr>`
+	const wantText = `Service Name:  Plan-200
+Service Type:  Base
+Total Quota:   5000 GB
+Total Usage:   1307 GB
+Remaining:     3693 GB
+Used:          26.1%
+`
+	const wantJSON = `[{"service_name":"Plan-200","service_type":"Base","total_quota":"5000 GB","total_usage":"1307 GB","remaining":"3693 GB","used":"26.1%"}]`
+	for _, cell := range []string{"th", "td"} { // the header row may use either
+		head := "<tr><td></td><td>Service Name</td><td>Service Type</td><td>Total Quota</td><td>Total Usage</td></tr>"
+		head = strings.ReplaceAll(head, "td>", cell+">")
+		u, err := ParseUsage([]byte("<a>Home</a><table>" + head + row + "</table>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		if err := PrintRecords(&b, u.Records()); err != nil || b.String() != wantText {
+			t.Errorf("%s: got\n%s%v", cell, b.String(), err)
+		}
+		if j, err := json.Marshal(u.Records()); err != nil || string(j) != wantJSON {
+			t.Errorf("%s: got %s, %v", cell, j, err)
+		}
+	}
+}
+
+func TestRemainingEdgeCases(t *testing.T) {
+	for _, tc := range []struct{ quota, usage, left, used string }{
+		{"Unlimited", "10 GB", "", ""},
+		{"1 TB", "512 MB", "1023.5 GB", "0.0%"},
+		{"100 GB", "120 GB", "0 GB", "120.0%"},
+	} {
+		r := addRemaining(Record{{"Total Quota", tc.quota}, {"Total Usage", tc.usage}})
+		if r.get("Remaining") != tc.left || r.get("Used") != tc.used {
+			t.Errorf("%+v: got %v", tc, r)
+		}
 	}
 }

@@ -14,6 +14,17 @@ go build
 
 For scripts, set `BSNL_USER` and `BSNL_PASS`. Saved pages contain account data; `*.html` is git-ignored.
 
-The output is generic: every table on the page plus the text around it. Data the page loads later with JavaScript is not included.
+Output:
+
+```
+Service Name:  <plan>
+Service Type:  Base
+Total Quota:   5000 GB
+Total Usage:   1307 GB
+Remaining:     3693 GB
+Used:          26.1%
+```
+
+`Remaining` and `Used` are calculated; the rest comes from the page. `-all` prints all of the page's text instead.
 
 Tests: `go test ./...`, or `BSNL_LIVE=1 go test ./...` to also check the real login page (no login is sent).

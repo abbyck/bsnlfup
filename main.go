@@ -23,6 +23,7 @@ func main() {
 
 func run() error {
 	asJSON := flag.Bool("json", false, "print JSON instead of text")
+	all := flag.Bool("all", false, "print all text on the page, including menus")
 	save := flag.String("save", "", "save the raw page to this file, or the page after login if that fails (contains account data)")
 	file := flag.String("file", "", "parse a saved page instead of logging in")
 	base := flag.String("url", "https://fuptopup.bsnl.co.in", "portal base URL")
@@ -69,14 +70,21 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if *all {
+		u.Print(os.Stdout)
+		return nil
+	}
+	records := u.Records()
+	if len(records) == 0 {
+		return errors.New("no table found on the page; use -all to see its text")
+	}
 	if *asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
-		return enc.Encode(u)
+		return enc.Encode(records)
 	}
-	u.Print(os.Stdout)
-	return nil
+	return PrintRecords(os.Stdout, records)
 }
 
 // credentials reads BSNL_USER and BSNL_PASS, prompting for whichever is unset.
