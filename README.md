@@ -15,6 +15,8 @@ go build
 
 Your login is saved in the desktop keyring (GNOME Keyring or KWallet) once BSNL accepts it, and is never written to a plain file. Without a keyring, or if it stays locked for 30 seconds, you are asked instead and nothing is saved. `BSNL_USER` and `BSNL_PASS`, when both are set, are used instead and are not saved.
 
+The portal is looked up through BSNL's own DNS servers (61.1.1.1, 61.0.1.1), then the system's DNS, then a built-in address (`known` in `dns.go`), so your router needs no special DNS rule. If BSNL moves the portal and nothing resolves it, update that address. `-v` shows which one was used.
+
 Saved pages contain account data; `*.html` is git-ignored.
 
 Output:

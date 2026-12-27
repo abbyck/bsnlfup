@@ -50,7 +50,12 @@ type Client struct {
 
 // NewClient logs each request to trace (never form data or cookie values) unless it is nil.
 func NewClient(base string, trace io.Writer) *Client {
+	return newClient(base, trace, newPortalDialer(trace))
+}
+
+func newClient(base string, trace io.Writer, d *portalDialer) *Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.DialContext = d.DialContext
 	tr.TLSClientConfig = tlsConfig(nil)
 	var rt http.RoundTripper = tr
 	if trace != nil {
